@@ -1,0 +1,75 @@
+name: DeepGuard CI/CD
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    
+    services:
+      mongodb:
+        image: mongo:latest
+        options: >-
+          --health-cmd mongosh
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 27017:27017
+
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+      
+      - name: Setup Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+      
+      - name: Install backend dependencies
+        run: |
+          cd server
+          npm install
+      
+      - name: Install frontend dependencies
+        run: |
+          cd client
+          npm install
+      
+      - name: Install Python dependencies
+        run: |
+          cd ai-model
+          pip install -r requirements.txt
+      
+      - name: Lint backend
+        run: |
+          cd server
+          npm run lint || true
+      
+      - name: Build frontend
+        run: |
+          cd client
+          npm run build
+
+  docker:
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v2
+      
+      - name: Build Docker images
+        run: |
+          docker-compose build

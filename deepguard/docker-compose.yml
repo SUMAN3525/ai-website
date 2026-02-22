@@ -1,0 +1,80 @@
+version: '3.8'
+
+services:
+  # MongoDB Database
+  mongodb:
+    image: mongo:latest
+    container_name: deepguard-mongodb
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: deepguard
+      MONGO_INITDB_ROOT_PASSWORD: deepguard_password
+      MONGO_INITDB_DATABASE: deepguard
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - deepguard-network
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/test --quiet
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Express Backend
+  backend:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: deepguard-backend
+    ports:
+      - "5000:5000"
+    environment:
+      NODE_ENV: development
+      MONGODB_URI: mongodb://deepguard:deepguard_password@mongodb:27017/deepguard
+      JWT_SECRET: ${JWT_SECRET:-your_super_secret_jwt_key_change_this}
+      PYTHON_API_URL: http://ai-model:8000
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - deepguard-network
+    volumes:
+      - ./server:/app
+
+  # Python FastAPI AI Model
+  ai-model:
+    build:
+      context: ./ai-model
+      dockerfile: Dockerfile
+    container_name: deepguard-ai-model
+    ports:
+      - "8000:8000"
+    environment:
+      PYTHONUNBUFFERED: 1
+    networks:
+      - deepguard-network
+    volumes:
+      - ./ai-model:/app
+
+  # React Frontend
+  frontend:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    container_name: deepguard-frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    networks:
+      - deepguard-network
+    environment:
+      REACT_APP_API_URL: http://localhost:5000/api
+
+networks:
+  deepguard-network:
+    driver: bridge
+
+volumes:
+  mongo_data:
